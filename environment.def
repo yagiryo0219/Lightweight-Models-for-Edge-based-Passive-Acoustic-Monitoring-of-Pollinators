@@ -1,0 +1,66 @@
+Bootstrap: docker
+From: nvidia/cuda:11.7.1-cudnn8-runtime-ubuntu22.04
+
+%labels
+    Author          Your Name
+    Version         1.2
+    Description     PyTorch 1.13.1(+cu117) / Python 3.8.16 (pyenv+venv) / UTC
+
+%files
+    requirements.txt   /opt/requirements.txt
+
+%environment
+    export PYENV_ROOT=/opt/pyenv
+    # 1 Prioritize the venv first, then pyenv/shims and pyenv/bin
+    export PATH=/opt/venv/bin:$PYENV_ROOT/shims:$PYENV_ROOT/bin:$PATH
+    export LD_LIBRARY_PATH=/usr/local/cuda/lib64:$LD_LIBRARY_PATH
+    export LANG=C.UTF-8
+    export LC_ALL=C.UTF-8
+    export TZ=UTC
+
+%post
+    set -e
+    export DEBIAN_FRONTEND=noninteractive
+    ln -snf /usr/share/zoneinfo/Etc/UTC /etc/localtime
+    echo "Etc/UTC" > /etc/timezone
+
+    apt-get update -qq && apt-get install -y --no-install-recommends \
+        build-essential curl git \
+        libssl-dev zlib1g-dev libbz2-dev libreadline-dev libsqlite3-dev \
+        libncursesw5-dev libffi-dev liblzma-dev tk-dev uuid-dev xz-utils \
+        ca-certificates
+
+    # ----- pyenv --------------------------------------------------------
+    export PYENV_ROOT=/opt/pyenv
+    export PATH=$PYENV_ROOT/bin:$PATH
+    git clone --depth 1 https://github.com/pyenv/pyenv.git $PYENV_ROOT
+    pyenv install 3.8.16
+    pyenv global 3.8.16
+    ln -s $PYENV_ROOT /root/.pyenv        # シムリンク補完
+
+    # ----- venv -------------------------------------------------------------
+    $PYENV_ROOT/versions/3.8.16/bin/python -m venv /opt/venv
+    umask 022 && chmod -R a+rX /opt/venv
+    . /opt/venv/bin/activate
+
+    # ----- pip / packages --------------------------------------------------
+    pip install --upgrade pip
+
+    # 2 Install GPU-enabled PyTorch and scikit-learn first
+    pip install --no-cache-dir \
+      --extra-index-url https://download.pytorch.org/whl/cu117 \
+      torch==1.13.1+cu117 \
+      torchvision==0.14.1+cu117 \
+      torchaudio==0.13.1+cu117 \
+
+    # Install the remaining packages from the file
+    # Use --no-deps to avoid dependency resolution loops.
+    pip install --no-cache-dir --no-deps -r /opt/requirements.txt
+
+    # Jupyter kernel
+    pip install --no-cache-dir jupyterlab ipykernel
+    python -m ipykernel install --prefix /opt/venv \
+        --name py38 --display-name "Python 3.8 (GPU)"
+
+%runscript
+    exec /bin/bash "$@"

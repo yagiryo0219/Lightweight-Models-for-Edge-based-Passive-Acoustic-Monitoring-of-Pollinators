@@ -1,0 +1,7 @@
+dataset_test/Positive_1sec/
+*.png
+*.sif
+outputs/
+*.dat
+results/
+*.zip
