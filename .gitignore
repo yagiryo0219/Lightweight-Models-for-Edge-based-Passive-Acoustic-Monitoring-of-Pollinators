@@ -5,3 +5,6 @@ outputs/
 *.dat
 results/
 *.zip
+CLAUDE.md
+docs/
+__pycache__/
