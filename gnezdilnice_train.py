@@ -19,7 +19,7 @@ from compression.quantization import prepare_model_for_fusion_only, complete_qua
 from compression.pruning import prune_and_finetune_model
 from gnezdilnice_utils import get_model_size
 from sklearn.metrics import confusion_matrix
-from sklearn.metrics import accuracy_score, f1_score, precision_score, recall_score, roc_auc_score
+from sklearn.metrics import accuracy_score, f1_score, precision_score, recall_score, roc_auc_score, average_precision_score
 import numpy as np
 
 import copy
@@ -63,25 +63,14 @@ def stratified_sample_to_total(labels, target_total, rng):
     # Adjust total on the last class
     last_cls = classes[-1]
     targets[last_cls] = min(target_total - acc, len(by_cls[last_cls]))
-    
-    print("[DEBUG] target_total:", target_total)
-    for cls in classes:
-        print(f"[DEBUG] cls={cls}, orig={len(by_cls[cls])}, target={targets[cls]}")
-    
+
     # Draw samples
     chosen = []
     for cls, idxs in by_cls.items():
         rng.shuffle(idxs)
         chosen.extend(idxs[:targets[cls]])
-    rng.shuffle(chosen)
-    
-    # --- Post-sampling checks ---
-    print(f"[DEBUG] chosen_total={len(chosen)} (expect {target_total})")
-    from collections import Counter
-    print(f"[DEBUG] chosen_class_dist={dict(Counter([labels[i] for i in chosen]))}")
-    # --- End checks ---
+    chosen.sort()
 
-    
     return chosen
 
 
@@ -130,10 +119,6 @@ class KnowledgeDistillationLoss(torch.nn.Module):
         total_loss = self.alpha * soft_loss + (1 - self.alpha) * hard_loss
         return total_loss
 
-        # kd_mse = F.mse_loss(student_logits / self.temperature, teacher_logits.detach() / self.temperature)
-        # loss = 0.2*kd_mse + 0.8*hard_loss  
-        # return loss
-        
 class step_counter_class():
     def __init__(self):
         self.count = 0
@@ -625,27 +610,29 @@ def evaluate_deep_learning_model(model, test_loader, device, criterion, use_cpu=
 
     loss_total = losses_all/len(test_loader.dataset)
     pred_probas_arr = np.array(pred_probas_arr)
-    
+
+    auprc = average_precision_score(targets_arr, pred_probas_arr[:, 1])
+
     # Calculate metrics for each threshold
     threshold_results = {}
     for thresh in thresholds:
         # Apply threshold to get predictions
         preds_arr = (pred_probas_arr[:, 1] > thresh).astype(int)
-        
+
         # Calculate metrics
         acc_network = accuracy_score(targets_arr, preds_arr)*100
-        
+
         # Specificity and sensitivity
         tn, fp, fn, tp = confusion_matrix(targets_arr, preds_arr, labels=[0,1]).ravel()
         specificity = tn / (tn+fp) * 100
         sensitivity = tp / (tp+fn) * 100
-        
+
         # Precision, recall, f1
         f1 = f1_score(targets_arr, preds_arr, zero_division=0)
         precision = precision_score(targets_arr, preds_arr, zero_division=0)
         recall = recall_score(targets_arr, preds_arr, zero_division=0)
         rocauc = roc_auc_score(targets_arr, pred_probas_arr[:, 1])
-        
+
         # Store results with threshold key
         threshold_key = f'threshold_{thresh}'
         threshold_results[threshold_key] = {
@@ -656,7 +643,8 @@ def evaluate_deep_learning_model(model, test_loader, device, criterion, use_cpu=
             'f1': f1,
             'precision': precision,
             'recall': recall,
-            'rocauc': rocauc
+            'rocauc': rocauc,
+            'auprc': auprc
         }
         
         print(f'  {threshold_key}: Acc={acc_network:.2f}%, Sensitivity={sensitivity:.2f}%, Specificity={specificity:.2f}%, F1={f1:.4f}')

@@ -65,6 +65,8 @@ def prepare_individual_dataset_loaders(test_loader, datasets, args):
 def prepare_cross_dataset_loaders(args):
     """Unified preparation of cross-dataset loaders"""
     cross_test_loaders = {}
+    if getattr(args, 'cross_test_loaders_override', None) is not None:
+        return args.cross_test_loaders_override
     if args.cross_dataset:
         # Support for multiple cross-datasets
         cross_datasets = args.cross_dataset if isinstance(args.cross_dataset, list) else [args.cross_dataset]

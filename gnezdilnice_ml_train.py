@@ -5,7 +5,7 @@ import os
 import time
 import random
 import pickle
-from sklearn.metrics import accuracy_score, confusion_matrix, f1_score, precision_score, recall_score, roc_auc_score
+from sklearn.metrics import accuracy_score, confusion_matrix, f1_score, precision_score, recall_score, roc_auc_score, average_precision_score
 import gc
 import librosa
 from gnezdilnice_train import performance_metrics_class, stratified_sample_to_total, subset_dataset_dict
@@ -116,7 +116,8 @@ def calculate_ml_metrics(y_true, y_pred, y_pred_proba):
     precision = precision_score(y_true, y_pred)
     recall = recall_score(y_true, y_pred)
     rocauc = roc_auc_score(y_true, y_pred_proba[:, 1])
-    
+    auprc = average_precision_score(y_true, y_pred_proba[:, 1])
+
     return {
         'accuracy': acc_network,
         'loss': 0.0,  # No loss for ML models
@@ -125,7 +126,8 @@ def calculate_ml_metrics(y_true, y_pred, y_pred_proba):
         'f1': f1,
         'precision': precision,
         'recall': recall,
-        'rocauc': rocauc
+        'rocauc': rocauc,
+        'auprc': auprc
     }
 
 

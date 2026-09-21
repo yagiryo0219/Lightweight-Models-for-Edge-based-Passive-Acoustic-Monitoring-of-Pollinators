@@ -28,8 +28,8 @@ def setup_environment():
 
     # Define paths
     GNEZDILNICE = os.path.join(EOL)
-    DATA = gnezdilnice_utils.check_folder(os.path.join(GNEZDILNICE, 'data'))
-    RESULTS = gnezdilnice_utils.check_folder(os.path.join(GNEZDILNICE, 'results'))
+    DATA = gnezdilnice_utils.check_folder(os.path.join(GNEZDILNICE, 'journal'))
+    RESULTS = gnezdilnice_utils.check_folder(os.path.join(GNEZDILNICE, 'results', 'final', 'revision'))
     OUTPUTS = gnezdilnice_utils.check_folder(os.path.join(GNEZDILNICE, 'outputs'))
 
 
@@ -131,6 +131,8 @@ def load_model(args, device):
         model = gnezdilnice_models.BeeNetNormalModel(num_classes=2, quantize=args.quantize)
     elif args.model == 'mobilenetv2':
         model = gnezdilnice_models.MobileNetV2Model(num_classes=2, quantize=args.quantize, width_mult=args.width_mult)
+    elif args.model == 'shufflenetv2':
+        model = gnezdilnice_models.ShuffleNetV2Model(num_classes=2, quantize=args.quantize)
     else:
         raise ValueError(f"Unsupported model: {args.model}")
     

@@ -28,8 +28,8 @@ def setup_environment():
 
     # Define paths
     GNEZDILNICE = os.path.join(EOL)
-    DATA = gnezdilnice_utils.check_folder(os.path.join(GNEZDILNICE, 'data'))
-    RESULTS = gnezdilnice_utils.check_folder(os.path.join(GNEZDILNICE, 'results'))
+    DATA = gnezdilnice_utils.check_folder(os.path.join(GNEZDILNICE, 'journal'))
+    RESULTS = gnezdilnice_utils.check_folder(os.path.join(GNEZDILNICE, 'results', 'final', 'revision'))
     OUTPUTS = gnezdilnice_utils.check_folder(os.path.join(GNEZDILNICE, 'outputs'))
 
 
@@ -74,6 +74,13 @@ def setup_environment():
     parser.add_argument('--dataset_lodo', default=False, type=bool, help='use leave-one-dataset-out approach')
     parser.add_argument('--width_mult', default=1.0, type=float,
                     help='width multiplier for MobileNetV2 (default: 1.0)')
+    parser.add_argument('--target_domain_dataset', default=None, type=str,
+                    help='target-domain dataset name for the domain-shift data-efficiency experiment (e.g. patagonian_spectrograms_50-1450_128)')
+    parser.add_argument('--target_domain_fractions', default=[0.0, 0.01, 0.05, 0.10, 0.25, 1.0], nargs='*', type=float,
+                    help='fractions of the (post faint/high-filter) target dataset total size to inject into training; '
+                         '0.0 = source-only baseline, 1.0 = all training-eligible target-domain data')
+    parser.add_argument('--target_domain_heldout_fold', default=1, type=int,
+                    help='which cv fold (1-5, location x label stratified) of the target dataset is reserved as the fixed held-out test set')
     parser.add_argument('-f')  # dummy argument to prevent an error
     args = parser.parse_args()
     # args.dataset = ['dahlbomii_spectrograms_50-1450_128_4sec', 'cmrlji_spectrograms_150-1450_128']  # Example of multiple datasets
@@ -361,6 +368,115 @@ def run_train_all_data(args, dataset, device):
         else:
             gnezdilnice_train.train_model(args, dataset, device)
 
+def run_target_domain_experiment(args, other_datasets, device):
+    import gnezdilnice_train
+    import gnezdilnice_utils
+    import gnezdilnice_dataloader
+    import gnezdilnice_ml_models
+    import random
+    import copy
+
+    print("=== Target-domain data-efficiency experiment ===")
+    if not args.target_domain_dataset:
+        raise ValueError('--target_domain_dataset must be set for this experiment')
+
+    other_names = list(args.dataset) if isinstance(args.dataset, list) else [args.dataset]
+    if not isinstance(other_datasets, list):
+        other_datasets = [other_datasets]
+
+    args.split = 'alltrain'
+    args.batch_size = 64
+    args.num_epochs = 20
+    args.lr_max = 0.001
+    args.faint = False
+    args.high = False
+    args.dataset_lodo = False  # balancing of the 3 source datasets is done manually below
+
+    # --- Carve out a FIXED held-out test set from the target-domain dataset ---
+    TARGET_PATH = os.path.join(args.DATA, f'{args.target_domain_dataset}.dat')
+    target_raw = gnezdilnice_utils.file2dict(TARGET_PATH)
+
+    target_split = gnezdilnice_dataloader.dataset_gnezdilnice(
+        dataset=target_raw, split='cv', method='base',
+        faint_bool=args.faint, high_bool=args.high, mode='test',
+        seed_data=args.target_domain_heldout_fold, transform=None,
+    )
+    heldout_dict = {
+        'data': target_split.data_test, 'label': target_split.label_test,
+        'wav': target_split.wav_test, 'segment': target_split.segment_test,
+        'buzz_type': target_split.buzztype_test, 'location': target_split.location_test,
+    }
+    pool_dict = {
+        'data': target_split.data_train, 'label': target_split.label_train,
+        'wav': target_split.wav_train, 'segment': target_split.segment_train,
+        'buzz_type': target_split.buzztype_train, 'location': target_split.location_train,
+    }
+    total_target_size = len(heldout_dict['label']) + len(pool_dict['label'])
+    print(f'\tTarget dataset ({args.target_domain_dataset}) total (post faint/high filter): {total_target_size}')
+    print(f'\tFixed held-out test set (cv fold {args.target_domain_heldout_fold}): {len(heldout_dict["label"])} segments')
+    print(f'\tTraining-eligible pool: {len(pool_dict["label"])} segments')
+
+    target_short = gnezdilnice_utils.shorten_dataset_name(args.target_domain_dataset)
+    cross_name = f'{target_short}_heldout_fold{args.target_domain_heldout_fold}'
+
+    # Build the fixed held-out test loader ONCE; reused unmodified for every condition below
+    test_args = copy.deepcopy(args)
+    test_args.split = 'alltest'
+    heldout_loader = gnezdilnice_dataloader.dataloader_gnezdilnice(test_args, heldout_dict).run(mode='test')
+
+    rng = random.Random(args.seed_fix)
+    min_total = min(len(ds['label']) for ds in other_datasets)
+    balanced_sources = []
+    for ds in other_datasets:
+        chosen = gnezdilnice_train.stratified_sample_to_total(ds['label'], min_total, rng)
+        balanced_sources.append(gnezdilnice_train.subset_dataset_dict(ds, chosen))
+
+    target_subsets = {}  # fraction -> dataset dict, for fraction > 0
+    for fraction in args.target_domain_fractions:
+        if fraction <= 0.0:
+            continue
+        if fraction >= 1.0:
+            target_subsets[fraction] = pool_dict
+            continue
+        target_total = min(len(pool_dict['label']), max(1, round(fraction * total_target_size)))
+        chosen = gnezdilnice_train.stratified_sample_to_total(pool_dict['label'], target_total, random.Random(args.seed_fix))
+        target_subsets[fraction] = gnezdilnice_train.subset_dataset_dict(pool_dict, chosen)
+        print(f'\tfraction={fraction}: target_total={target_total}, n_chosen={len(chosen)}')
+
+    for seed_data in [1, 2, 3, 4, 5]:
+        args.seed_data = seed_data
+
+        for fraction in args.target_domain_fractions:
+            args.method = f'targetdomain_frac{fraction:.3f}_fold{args.target_domain_heldout_fold}'
+            args.cross_dataset = [cross_name]
+            args.cross_test_loaders_override = {cross_name: heldout_loader}
+
+            if fraction <= 0.0:
+                n_target = 0
+                train_data = balanced_sources
+                dataset_names_this_run = other_names
+            else:
+                target_subset = target_subsets[fraction]
+                n_target = len(target_subset['label'])
+                train_data = balanced_sources + [target_subset]
+                dataset_names_this_run = other_names + [f'{args.target_domain_dataset}_subset_f{fraction:.3f}']
+
+            args.dataset = dataset_names_this_run
+
+            if gnezdilnice_utils.experiment_already_done(args):
+                print('Already done:', gnezdilnice_utils.results_dir(args))
+                continue
+
+            print(f'\n--- seed_data={seed_data}, target fraction={fraction} (n_target={n_target}) ---')
+            if gnezdilnice_ml_models.is_ml_model(args.model):
+                import gnezdilnice_ml_train
+                gnezdilnice_ml_train.train_ml_model(args, train_data, device)
+            else:
+                gnezdilnice_train.train_model(args, train_data, device)
+
+    args.dataset = other_names
+
+
 def run_validation(args, device, DATA, OUTPUTS):
     """Validation: make predictions on the validation data using a model trained on all data"""
     import gnezdilnice_utils
@@ -425,10 +541,14 @@ def main():
     # run_leave_one_location_out(args, dataset, device)
     
     # Step 3: Train on all data (train model on all data, no evaluation)
-    run_train_all_data(args, dataset, device)
-    
+    # run_train_all_data(args, dataset, device)
+
     # # Step 4: Validation
     # run_validation(args, device, DATA, OUTPUTS)
+
+    # # Step 5: Target-domain data-efficiency experiment (Patagonia domain-shift mitigation)
+    # # --dataset should be the 3 'other' source datasets, --target_domain_dataset the difficult target
+    run_target_domain_experiment(args, dataset, device)
 
 if __name__ == "__main__":
     main()
