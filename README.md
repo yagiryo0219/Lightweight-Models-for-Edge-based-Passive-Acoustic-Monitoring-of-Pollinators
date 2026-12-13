@@ -33,6 +33,6 @@ bash run_code_final.sh
 
 ## Citing this work
 
-Zenodo DOI: [DOI](https://doi.org/10.5281/zenodo.18778585)
+Zenodo DOI: [DOI](https://doi.org/10.5281/zenodo.21620977)
 
 If you use this data and/or code in your work, please cite the accompanying paper: -->
