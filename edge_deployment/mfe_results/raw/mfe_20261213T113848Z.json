@@ -1,0 +1,77 @@
+{
+  "timestamp_utc": "2026-12-13T11:38:48Z",
+  "edgeimpulse_api_version": "1.86.0",
+  "project": {
+    "id": 1165075,
+    "name": "mfe-latency-test"
+  },
+  "input_block": [
+    {
+      "id": 1,
+      "type": "time-series",
+      "name": "Time series",
+      "title": "Time series data",
+      "windowSizeMs": 4000,
+      "windowIncreaseMs": 2000,
+      "frequencyHz": 16000,
+      "padZeros": true,
+      "labelingMethodMultiLabel": {
+        "type": "end-of-window"
+      },
+      "createdBy": "createImpulse",
+      "createdAt": "2026-11-15T18:18:23.728Z"
+    }
+  ],
+  "mfe_block": {
+    "id": 2,
+    "type": "mfe",
+    "name": "MFE",
+    "axes": [
+      "audio"
+    ],
+    "title": "Audio (MFE)",
+    "input": 1,
+    "createdBy": "createImpulse",
+    "createdAt": "2026-11-15T18:18:23.728Z",
+    "implementationVersion": 4
+  },
+  "sample": {
+    "id": 3235851324,
+    "filename": "ei_test_buzz_16k_4s",
+    "totalLengthMs": 4000,
+    "frequency": 16000
+  },
+  "params": {
+    "frame_length": "0.125",
+    "frame_stride": "0.03125",
+    "num_filters": "128",
+    "fft_length": "2048",
+    "low_frequency": "50",
+    "high_frequency": "1450",
+    "noise_floor_db": "-52",
+    "win_size": "101"
+  },
+  "results": [
+    {
+      "tier": "Basic MCU",
+      "device": "arduino-nano-33-ble",
+      "latency_ms": 2169,
+      "ram_bytes": 93520,
+      "n_features": 16000
+    },
+    {
+      "tier": "High-end MCU",
+      "device": "ambiq-apollo5",
+      "latency_ms": 173,
+      "ram_bytes": 93520,
+      "n_features": 16000
+    },
+    {
+      "tier": "MPU",
+      "device": "raspberry-pi-4",
+      "latency_ms": 31,
+      "ram_bytes": 93520,
+      "n_features": 16000
+    }
+  ]
+}

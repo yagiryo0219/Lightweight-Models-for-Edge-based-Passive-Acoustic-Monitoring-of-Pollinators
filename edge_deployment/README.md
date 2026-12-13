@@ -1,75 +1,55 @@
 # edge_deployment
 
-Code used to produce the hardware-deployment results in the paper (Table 17:
-simulated ROM/RAM and per-inference latency on a Basic MCU, a High-end MCU,
-and an MPU). It converts the trained PyTorch checkpoints to TFLite, applies
-INT8 post-training quantization, validates numerical parity against the
-original PyTorch models, and profiles the resulting `.tflite` files via the
-[Edge Impulse](https://edgeimpulse.com) API.
+Code for the hardware-deployment results in the paper (Table 17). It converts the trained PyTorch models to TFLite (FP32 and INT8) and estimates ROM, RAM, and latency on a Basic MCU, a High-end MCU, and an MPU with [Edge Impulse](https://edgeimpulse.com).
 
 ## Setup
 
-Requires Python 3.13 (pinned in `pyproject.toml`; newer `numpy`/`tensorflow`
-releases require 3.13+, while `torchvision` caps below 3.14).
+Requires Python 3.13 and Poetry.
 
 ```bash
 cd edge_deployment
 poetry install
 ```
 
-Profiling against Edge Impulse requires an API key. Create `.env` with:
+Put the Edge Impulse API keys in `.env`:
 
 ```
-edge_impulse_api_key=<your key>
+edge_impulse_api_key=<key>        # model profiling
+edge_impulse_mfe_api_key=<key>    # mel-spectrogram estimate (Admin role)
 ```
 
-## 1. Convert checkpoints to TFLite
+## Convert models to TFLite
 
 ```bash
-poetry run python convert_to_tflite.py --preset resnet9              --real-data ../data/ulaval.dat
-poetry run python convert_to_tflite.py --preset mobilenetv2          --real-data ../data/ulaval.dat
-poetry run python convert_to_tflite.py --preset shufflenetv2         --real-data ../data/ulaval.dat
-poetry run python convert_to_tflite.py --preset beenetnormal         --real-data ../data/ulaval.dat
-poetry run python convert_to_tflite.py --preset mobilenetv2_pruned10 --real-data ../data/ulaval.dat
-poetry run python convert_to_tflite.py --preset beenetnormal_pruned10 --real-data ../data/ulaval.dat
+poetry run python convert_to_tflite.py --preset <preset> --real-data ../data/ulaval.dat
 ```
 
-Each run does: load checkpoint -> export ONNX -> simplify (onnxsim) ->
-convert to a TensorFlow SavedModel (onnx2tf) -> INT8 post-training
-quantization (representative dataset from `--real-data`) -> validate the
-fp32 and INT8 TFLite outputs against the original PyTorch model (`--tol`,
-default 0.05 max abs diff). The checkpoint presets are defined in
-`checkpoints.py`. Outputs go to `outputs/<preset>/` (gitignored; rerun the
-commands above to regenerate).
+The presets are defined in `checkpoints.py`: `resnet9`, `mobilenetv2`, `shufflenetv2`, `beenetnormal`, `mobilenetv2_pruned10`, and `beenetnormal_pruned10`. Each run exports the model to TFLite, applies INT8 quantization, and checks the outputs against the PyTorch model. Outputs go to `outputs/<preset>/`.
 
-Run `poetry run python convert_to_tflite.py --help` for all options.
-
-## 2. Profile on target hardware
-
-`run_final_profiling.sh` reproduces the exact profiling used for the paper's
-Table 17, across the three hardware tiers actually reported there
-(`arduino-nano-33-ble` = Basic MCU, `ambiq-apollo5` = High-end MCU,
-`raspberry-pi-4` = MPU):
+## Profile the models (Table 17)
 
 ```bash
 ./run_final_profiling.sh
 ```
 
-This calls `profile_all.py` (Basic MCU + MPU) and `profile_device.py
-ambiq-apollo5` (High-end MCU), writing `outputs/profile_all_results.csv` and
-`outputs/profile_ambiq_apollo5_results.csv`. Both scripts are resumable:
-already-completed rows are skipped on a rerun, and per-model failures are
-recorded as an explicit error row rather than crashing the whole sweep.
+This profiles each model on `arduino-nano-33-ble` (Basic MCU), `ambiq-apollo5` (High-end MCU), and `raspberry-pi-4` (MPU), and writes the results to `outputs/profile_*_results.csv`.
 
-`profile_device.py <device-id>` also works standalone for any other Edge
-Impulse device string (see `edgeimpulse.model.list_profile_devices()`), e.g.
-to explore a hardware tier beyond the three used in the paper.
+## Estimate mel-spectrogram latency
+
+Table 17 covers inference only. The cost of computing the mel-spectrogram is estimated with Edge Impulse's built-in MFE block. First, set up a separate project in Edge Impulse Studio:
+
+- Select any target device on the Dashboard.
+- Upload `ei_test_buzz_16k_4s.wav` (a 4 s synthetic signal) to the training set.
+- Create an impulse with a 4000 ms window, a 2000 ms increase, 16 kHz, an Audio (MFE) block, and a Classification block (never trained).
+
+Then run:
+
+```bash
+poetry run python profile_mfe.py
+```
+
+The script runs the MFE block on the sample with the parameters in `PARAMS`, which match our preprocessing except for the FFT length (2048 instead of 2000, because the block requires a power of two). The parameters are not saved to the project. For each hardware tier of Table 17, it records the estimated processing time and peak RAM for one 4 s window to `mfe_results/`, and then restores the project's target device.
 
 ## Known limitations
 
-- ShuffleNetV2's INT8 model fails to run under Edge Impulse's XNNPACK
-  delegate on-device (unrelated to conversion correctness); see the paper's
-  Table 17 footnotes.
-- Preprocessing (mel-spectrogram generation) is not included in the
-  simulated latency figures - only the neural-network inference stage is
-  profiled.
+- ShuffleNetV2 INT8 fails to run under Edge Impulse's XNNPACK delegate
