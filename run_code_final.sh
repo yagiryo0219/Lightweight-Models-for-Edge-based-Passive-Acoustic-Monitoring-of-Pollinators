@@ -1,4 +1,4 @@
-# RQ1
+# RQ1: within-dataset 5-fold cross-validation (Section 3.1)
 python gnezdilnice.py --model shufflenetv2 --dataset bande_spectrograms_50-1450_128_corrected-labels_selection --quantize int8 --quantize_backend qnnpack --calibration_batches 300
 python gnezdilnice.py --model shufflenetv2 --dataset gnezdilnice_spectrograms_50-1450_128 --quantize int8 --quantize_backend qnnpack --calibration_batches 300
 python gnezdilnice.py --model shufflenetv2 --dataset patagonian_spectrograms_50-1450_128 --quantize int8 --quantize_backend qnnpack --calibration_batches 300
@@ -19,7 +19,7 @@ python gnezdilnice.py --model beenetnormal --dataset gnezdilnice_spectrograms_50
 python gnezdilnice.py --model beenetnormal --dataset patagonian_spectrograms_50-1450_128 --quantize int8 --quantize_backend qnnpack --calibration_batches 300
 python gnezdilnice.py --model beenetnormal --dataset ohio_soybee_spectrograms_50-1450_128_bee_hard-labels_delete01sec --quantize int8 --quantize_backend qnnpack --calibration_batches 300
 
-# RQ2 1データセット学習、3データセット評価
+# RQ2: train on one dataset, evaluate on the other three (Section 3.2)
 python gnezdilnice2.py --model shufflenetv2 --dataset bande_spectrograms_50-1450_128_corrected-labels_selection --cross_dataset gnezdilnice_spectrograms_50-1450_128 patagonian_spectrograms_50-1450_128 ohio_soybee_spectrograms_50-1450_128_bee_hard-labels_delete01sec --quantize int8 --quantize_backend qnnpack --calibration_batches 300
 python gnezdilnice2.py --model shufflenetv2 --dataset gnezdilnice_spectrograms_50-1450_128 --cross_dataset bande_spectrograms_50-1450_128_corrected-labels_selection patagonian_spectrograms_50-1450_128 ohio_soybee_spectrograms_50-1450_128_bee_hard-labels_delete01sec --quantize int8 --quantize_backend qnnpack --calibration_batches 300
 python gnezdilnice2.py --model shufflenetv2 --dataset patagonian_spectrograms_50-1450_128 --cross_dataset bande_spectrograms_50-1450_128_corrected-labels_selection gnezdilnice_spectrograms_50-1450_128 ohio_soybee_spectrograms_50-1450_128_bee_hard-labels_delete01sec --quantize int8 --quantize_backend qnnpack --calibration_batches 300
@@ -40,7 +40,7 @@ python gnezdilnice2.py --model beenetnormal --dataset gnezdilnice_spectrograms_5
 python gnezdilnice2.py --model beenetnormal --dataset patagonian_spectrograms_50-1450_128 --cross_dataset bande_spectrograms_50-1450_128_corrected-labels_selection gnezdilnice_spectrograms_50-1450_128 ohio_soybee_spectrograms_50-1450_128_bee_hard-labels_delete01sec --quantize int8 --quantize_backend qnnpack --calibration_batches 300
 python gnezdilnice2.py --model beenetnormal --dataset ohio_soybee_spectrograms_50-1450_128_bee_hard-labels_delete01sec --cross_dataset bande_spectrograms_50-1450_128_corrected-labels_selection gnezdilnice_spectrograms_50-1450_128 patagonian_spectrograms_50-1450_128 --quantize int8 --quantize_backend qnnpack --calibration_batches 300
 
-# RQ3 3データセット学習、1データセット評価
+# RQ3: leave-one-dataset-out, train on three datasets, evaluate on the held-out one (Section 3.3.1)
 python gnezdilnice2.py --model resnet9 --dataset bande_spectrograms_50-1450_128_corrected-labels_selection gnezdilnice_spectrograms_50-1450_128 ohio_soybee_spectrograms_50-1450_128_bee_hard-labels_delete01sec --cross_dataset patagonian_spectrograms_50-1450_128 --quantize int8 --quantize_backend qnnpack --calibration_batches 300 --dataset_lodo True
 python gnezdilnice2.py --model resnet9 --dataset gnezdilnice_spectrograms_50-1450_128 patagonian_spectrograms_50-1450_128 ohio_soybee_spectrograms_50-1450_128_bee_hard-labels_delete01sec --cross_dataset bande_spectrograms_50-1450_128_corrected-labels_selection --quantize int8 --quantize_backend qnnpack --calibration_batches 300 --dataset_lodo True
 python gnezdilnice2.py --model resnet9 --dataset bande_spectrograms_50-1450_128_corrected-labels_selection patagonian_spectrograms_50-1450_128 gnezdilnice_spectrograms_50-1450_128 --cross_dataset ohio_soybee_spectrograms_50-1450_128_bee_hard-labels_delete01sec --quantize int8 --quantize_backend qnnpack --calibration_batches 300 --dataset_lodo True
@@ -61,14 +61,24 @@ python gnezdilnice2.py --model shufflenetv2 --dataset gnezdilnice_spectrograms_5
 python gnezdilnice2.py --model shufflenetv2 --dataset bande_spectrograms_50-1450_128_corrected-labels_selection patagonian_spectrograms_50-1450_128 gnezdilnice_spectrograms_50-1450_128 --cross_dataset ohio_soybee_spectrograms_50-1450_128_bee_hard-labels_delete01sec --quantize int8 --quantize_backend qnnpack --calibration_batches 300 --dataset_lodo True
 python gnezdilnice2.py --model shufflenetv2 --dataset bande_spectrograms_50-1450_128_corrected-labels_selection patagonian_spectrograms_50-1450_128 ohio_soybee_spectrograms_50-1450_128_bee_hard-labels_delete01sec --cross_dataset gnezdilnice_spectrograms_50-1450_128 --quantize int8 --quantize_backend qnnpack --calibration_batches 300 --dataset_lodo True
 
+# RQ3: target-domain data-efficiency experiment (Section 3.3.2, Table 13)
+# Train on ULaval, JSI, and Ohio plus a fraction (0, 1, 5, 10, 25, 100%) of Patagonia data.
+# Evaluate on a fixed held-out Patagonia fold (fold 1). Each condition is trained with 5 seeds (looped inside the script).
+python gnezdilnice2.py --model resnet9 --dataset bande_spectrograms_50-1450_128_corrected-labels_selection gnezdilnice_spectrograms_50-1450_128 ohio_soybee_spectrograms_50-1450_128_bee_hard-labels_delete01sec --target_domain_dataset patagonian_spectrograms_50-1450_128 --target_domain_fractions 0.0 0.01 0.05 0.10 0.25 1.0 --target_domain_heldout_fold 1
+python gnezdilnice2.py --model mobilenetv2 --dataset bande_spectrograms_50-1450_128_corrected-labels_selection gnezdilnice_spectrograms_50-1450_128 ohio_soybee_spectrograms_50-1450_128_bee_hard-labels_delete01sec --target_domain_dataset patagonian_spectrograms_50-1450_128 --target_domain_fractions 0.0 0.01 0.05 0.10 0.25 1.0 --target_domain_heldout_fold 1
+python gnezdilnice2.py --model shufflenetv2 --dataset bande_spectrograms_50-1450_128_corrected-labels_selection gnezdilnice_spectrograms_50-1450_128 ohio_soybee_spectrograms_50-1450_128_bee_hard-labels_delete01sec --target_domain_dataset patagonian_spectrograms_50-1450_128 --target_domain_fractions 0.0 0.01 0.05 0.10 0.25 1.0 --target_domain_heldout_fold 1
+python gnezdilnice2.py --model beenetnormal --dataset bande_spectrograms_50-1450_128_corrected-labels_selection gnezdilnice_spectrograms_50-1450_128 ohio_soybee_spectrograms_50-1450_128_bee_hard-labels_delete01sec --target_domain_dataset patagonian_spectrograms_50-1450_128 --target_domain_fractions 0.0 0.01 0.05 0.10 0.25 1.0 --target_domain_heldout_fold 1
+python gnezdilnice2.py --model svm_rbf --dataset bande_spectrograms_50-1450_128_corrected-labels_selection gnezdilnice_spectrograms_50-1450_128 ohio_soybee_spectrograms_50-1450_128_bee_hard-labels_delete01sec --target_domain_dataset patagonian_spectrograms_50-1450_128 --target_domain_fractions 0.0 0.01 0.05 0.10 0.25 1.0 --target_domain_heldout_fold 1
+# Aggregate the results into Table 13: python target_domain_aggregate.py
 
-# RQ4 全部学習
+
+# RQ4: pooled training on all four datasets (Section 3.4)
 python gnezdilnice.py --model resnet9 --dataset bande_spectrograms_50-1450_128_corrected-labels_selection patagonian_spectrograms_50-1450_128 gnezdilnice_spectrograms_50-1450_128 ohio_soybee_spectrograms_50-1450_128_bee_hard-labels_delete01sec --quantize int8 --quantize_backend qnnpack --calibration_batches 300 --dataset_lodo True
 python gnezdilnice.py --model mobilenetv2 --dataset bande_spectrograms_50-1450_128_corrected-labels_selection patagonian_spectrograms_50-1450_128 gnezdilnice_spectrograms_50-1450_128 ohio_soybee_spectrograms_50-1450_128_bee_hard-labels_delete01sec --quantize int8 --quantize_backend qnnpack --calibration_batches 300 --dataset_lodo True
 python gnezdilnice.py --model shufflenetv2 --dataset bande_spectrograms_50-1450_128_corrected-labels_selection patagonian_spectrograms_50-1450_128 gnezdilnice_spectrograms_50-1450_128 ohio_soybee_spectrograms_50-1450_128_bee_hard-labels_delete01sec --quantize int8 --quantize_backend qnnpack --calibration_batches 300 --dataset_lodo True
 python gnezdilnice.py --model beenetnormal --dataset bande_spectrograms_50-1450_128_corrected-labels_selection patagonian_spectrograms_50-1450_128 gnezdilnice_spectrograms_50-1450_128 ohio_soybee_spectrograms_50-1450_128_bee_hard-labels_delete01sec --quantize int8 --quantize_backend qnnpack --calibration_batches 300 --dataset_lodo True
 
-# RQ5 pruning
+# RQ5: pruning and INT8 quantization, trained on ULaval (Section 3.5)
 python gnezdilnice.py --model beenetnormal --dataset bande_spectrograms_50-1450_128_corrected-labels_selection --quantize int8 --quantize_backend qnnpack --calibration_batches 300 --pruning True --pruning_ratio 0.1 --pruning_importance L1 --finetune_epochs 10 --finetune_lr 1e-4
 python gnezdilnice.py --model beenetnormal --dataset bande_spectrograms_50-1450_128_corrected-labels_selection --quantize int8 --quantize_backend qnnpack --calibration_batches 300 --pruning True --pruning_ratio 0.2 --pruning_importance L1 --finetune_epochs 10 --finetune_lr 1e-4
 python gnezdilnice.py --model beenetnormal --dataset bande_spectrograms_50-1450_128_corrected-labels_selection --quantize int8 --quantize_backend qnnpack --calibration_batches 300 --pruning True --pruning_ratio 0.3 --pruning_importance L1 --finetune_epochs 10 --finetune_lr 1e-4
@@ -95,7 +105,7 @@ python gnezdilnice2.py --model mobilenetv2 --dataset bande_spectrograms_50-1450_
 python gnezdilnice2.py --model mobilenetv2 --dataset bande_spectrograms_50-1450_128_corrected-labels_selection --cross_dataset gnezdilnice_spectrograms_50-1450_128 patagonian_spectrograms_50-1450_128 ohio_soybee_spectrograms_50-1450_128_bee_hard-labels_delete01sec --quantize int8 --quantize_backend qnnpack --calibration_batches 300 --pruning True --pruning_ratio 0.5 --pruning_importance L1 --finetune_epochs 10 --finetune_lr 1e-4
 
 
-# RQ6 precision-recall運用を想定したevaluation
+# RQ6: precision-recall tuning with class weights and decision thresholds, trained on ULaval (Section 3.6)
 python gnezdilnice.py --model mobilenetv2 --dataset bande_spectrograms_50-1450_128_corrected-labels_selection --quantize int8 --quantize_backend qnnpack --calibration_batches 300 --class_weights 1 1 --threshold 0.05 0.10 0.15 0.20 0.25 0.3 0.35 0.40 0.45 0.5 0.55 0.6 0.65 0.7 0.75 0.8 0.85 0.90 0.95 
 python gnezdilnice.py --model mobilenetv2 --dataset bande_spectrograms_50-1450_128_corrected-labels_selection --quantize int8 --quantize_backend qnnpack --calibration_batches 300 --class_weights 1 3 --threshold 0.05 0.10 0.15 0.20 0.25 0.3 0.35 0.40 0.45 0.5 0.55 0.6 0.65 0.7 0.75 0.8 0.85 0.90 0.95 
 python gnezdilnice.py --model mobilenetv2 --dataset bande_spectrograms_50-1450_128_corrected-labels_selection --quantize int8 --quantize_backend qnnpack --calibration_batches 300 --class_weights 1 9 --threshold 0.05 0.10 0.15 0.20 0.25 0.3 0.35 0.40 0.45 0.5 0.55 0.6 0.65 0.7 0.75 0.8 0.85 0.90 0.95 
